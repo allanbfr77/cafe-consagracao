@@ -1125,18 +1125,36 @@
     //   "BEBIDA 15"             → "BEBIDA"
     //   "GARRAFA de CAFÉ 1"     → "GARRAFA de CAFÉ"
     //   "OVOS MEXIDOS (FEITO NA HORA)" → inalterado (parêntese não-romano)
+    //   "7 PÃES (Nº 01)"        → "7 PÃES"
     function getNomeBase(nome) {
       return nome.trim()
+        .replace(/\s*\(\s*N\s*[º°o.]?\s*\d+\s*\)\s*$/i, '') // remove (Nº 01) (N° 2)…
         .replace(/\s*\(\s*[IVXivx]+\s*\)\s*$/, '')  // remove (I) (II) (III)…
+        .replace(/\s*\(\s*\d+\s*\)\s*$/, '')        // remove (1) (02)…
         .replace(/\s+\d+\s*$/, '')                   // remove número final
         .trim();
     }
 
+    // Retorna o "tipo" do item, ignorando quantidade, unidade e numeração.
+    // Itens com o mesmo tipo são considerados duplicados:
+    //   "7 PÃES (Nº 01)" / "8 PÃES (Nº 04)"          → "PAES"
+    //   "200g de MORTADELA (Nº 02)"                  → "MORTADELA"
+    //   "1 BEBIDA (Nº 05)"                           → "BEBIDA"
+    //   "1 GARRAFA de CAFÉ (Nº 01)"                  → "GARRAFA DE CAFE"
+    function getTipo(nome) {
+      return normalizar(getNomeBase(nome))
+        .replace(/^\d+(?:[.,]\d+)?\s*(g|kg|ml|l)?\b\s*/i, '') // remove "200g", "7"
+        .replace(/^de\s+/i, '')                              // remove "de" inicial
+        .replace(/\s+/g, ' ')
+        .trim()
+        .toUpperCase();
+    }
+
     // Retorna os itens já selecionados do mesmo tipo (array vazio se nenhum)
     function encontrarDuplicadoDoTipo(nomeNovo) {
-      var baseNovo = getNomeBase(nomeNovo);
+      var tipoNovo = getTipo(nomeNovo);
       return Object.keys(itensSelecionados).filter(function (n) {
-        return getNomeBase(n) === baseNovo;
+        return getTipo(n) === tipoNovo;
       });
     }
 
@@ -1166,8 +1184,8 @@
     function calcularGrupos() {
       var grupos = {}; // { [nomeBase]: { items:[], totalQty, unit, resto, hasQty } }
       Object.keys(itensSelecionados).forEach(function (nome) {
-        var base   = getNomeBase(nome);
-        var parsed = parseQuantidade(base);
+        var base   = getTipo(nome);
+        var parsed = parseQuantidade(getNomeBase(nome));
         if (!grupos[base]) {
           grupos[base] = {
             items:    [],
@@ -1196,12 +1214,12 @@
     // Total do tipo base somando os já selecionados + o novo item
     //   "7 PÃES (I)" + "7 PÃES (II)" → "14 PÃES"
     function calcularTotalComNovo(nomeNovo) {
-      var base  = getNomeBase(nomeNovo);
+      var tipo  = getTipo(nomeNovo);
       var nomes = Object.keys(itensSelecionados).filter(function (n) {
-        return getNomeBase(n) === base;
+        return getTipo(n) === tipo;
       });
       nomes.push(nomeNovo);
-      var parsed = parseQuantidade(base);
+      var parsed = parseQuantidade(getNomeBase(nomeNovo));
       var g = { items: nomes, totalQty: 0, unit: parsed.unit, resto: parsed.resto, hasQty: parsed.qty !== null };
       if (g.hasQty) {
         nomes.forEach(function (n) { g.totalQty += parseQuantidade(getNomeBase(n)).qty || 0; });
